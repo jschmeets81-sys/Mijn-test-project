@@ -27,9 +27,11 @@ Playwright + TypeScript testproject voor de demo-webshop https://practicesoftwar
 
 ## Niveau van de gebruiker
 
-De gebruiker is een beginner met Playwright en TypeScript. Schrijf code op beginnersniveau:
-- Gebruik eenvoudige, duidelijke code: gewone `function`s of simpele methodes, `for`-loops en losse stappen in plaats van compacte constructies.
-- Vermijd geavanceerde patronen, zoals destructuring van classes, `static` members, aliassen, generics of ingewikkelde one-liners, tenzij het echt niet anders kan.
-- Kies duidelijke namen en houd het dicht bij de bestaande stijl in het project.
-- Leg nieuwe of moeilijke concepten kort uit in gewoon Nederlands, en zeg erbij waarom je het zo doet.
+De gebruiker is beginner met programmeren, Playwright en TypeScript. Ga uit van weinig voorkennis en kies bewust voor code die een beginner stap voor stap kan volgen:
+- Kies de meest eenvoudige oplossing, ook als die wat langer is. Gebruik duidelijke namen, kleine stappen en gewone `for`-loops.
+- Vermijd compacte of abstracte constructies, zoals ingewikkelde callbacks, ketens met `map`/`filter`, ternary-operators, destructuring, aliassen, generics en onnodige hulpfuncties. Gebruik ze alleen als de eenvoudige aanpak niet goed werkt.
+- Introduceer niet onnodig nieuwe programmeerconcepten. Als een concept nodig is, leg dan in het Nederlands kort uit wat het doet en waarom het hier wordt gebruikt.
+- Leg bij uitleg eerst uit wat de code stap voor stap doet; ga er niet vanuit dat termen als `static`, alias, fixture of Promise al bekend zijn.
+- Voeg comments toe bij niet voor de hand liggende stappen en nieuwe concepten, maar niet bij iedere eenvoudige regel. Schrijf comments in het Nederlands.
+- Behoud bestaande projectconventies waar dat kan. Als een bestaande conventie de oplossing moeilijker maakt, kies dan niet stilzwijgend een ingewikkeld patroon: leg de afweging eenvoudig uit.
 - Maak kleine wijzigingen en doe niet meer dan gevraagd.

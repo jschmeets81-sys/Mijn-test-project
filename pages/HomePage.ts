@@ -7,7 +7,7 @@ import {
 } from '@playwright/test';
 
 export class HomePage {
-  // Static so API tests can use them without a Page instance
+  // Deze prijsfuncties werken alleen met waarden en zijn daarom ook bruikbaar in API-tests.
   static formatPrice = (price: number): string => {
     const formattedPrice = price.toFixed(2);
     return `$${formattedPrice}`;
@@ -25,7 +25,7 @@ export class HomePage {
     return leftPrice - rightPrice;
   };
 
-  // Instance aliases so page-based tests can keep using homePage.comparePrices
+  // Via deze verwijzingen kunnen UI-tests dezelfde functies op de homePage-instantie gebruiken.
   parsePrice = HomePage.parsePrice;
   comparePrices = HomePage.comparePrices;
 
@@ -33,12 +33,18 @@ export class HomePage {
   navHome: Locator;
   navCategories: Locator;
   navContact: Locator;
+  contactForm: Locator;
   navSignIn: Locator;
   navHandTools: Locator;
   navPowerTools: Locator;
   navOther: Locator;
   navSpecialTools: Locator;
   navRentals: Locator;
+  shoppingCart: Locator;
+  cartQuantity: Locator;
+  productQuantityInput: Locator;
+  productAddedAlert: Locator;
+
   searchInput: Locator;
   searchResetBtn: Locator;
   searchButton: Locator;
@@ -77,6 +83,9 @@ export class HomePage {
     // Header locators 
     this.navHome = page.getByRole('link', { name: 'Home' });
     this.navCategories = page.getByRole('button', { name: 'Categories' });
+    this.contactForm = page.locator('form').filter({
+      has: page.locator('[data-test="first-name"]'),
+    });
     this.navContact = page.getByRole('link', { name: 'Contact' });
     this.navSignIn = page.getByRole('link', { name: 'Sign in' });
 
@@ -87,6 +96,11 @@ export class HomePage {
     this.navSpecialTools = page.getByRole('link', { name: 'Special Tools' });
     this.navRentals = page.getByRole('link', { name: 'Rentals' });
 
+    //Shopping cart locators
+ this.shoppingCart = page.getByRole('link', { name: 'cart', exact: true });
+    this.cartQuantity = page.locator('[data-test="cart-quantity"]');
+    this.productQuantityInput = page.getByRole('spinbutton', { name: 'Quantity' });
+    this.productAddedAlert = page.getByRole('alert');
 
     // Searchbar locators
     this.searchInput = page.locator('[data-test="search-query"]');
@@ -132,6 +146,23 @@ export class HomePage {
     this.showOnlyEcoFriendly = page.getByLabel('Show only eco-friendly products');
   }
 
+  getProductCardByName(productName: string): Locator {
+    return this.productCards.filter({
+      has: this.page.getByText(productName, { exact: true }),
+    });
+  }
+
+  getProductHeading(productName: string): Locator {
+    return this.page.getByRole('heading', {
+      name: productName,
+      exact: true,
+    });
+  }
+
+  getProductPrice(price: string): Locator {
+    return this.page.getByText(price, { exact: true });
+  }
+
   async navigateTo() {
     await this.page.goto('https://practicesoftwaretesting.com');
   }
@@ -141,8 +172,9 @@ export class HomePage {
     await this.searchButton.click();
   }
 
-  // Searches and waits for the search response, so results are never read before they are updated
+  // Wacht op de zoekaanvraag en op bijgewerkte resultaten voordat de test de productnamen uitleest.
   async searchAndGetResultNames(keyword: string): Promise<string[]> {
+    // Begin eerst met wachten; anders kan de API-reactie al binnen zijn voordat Playwright luistert.
     const responsePromise = this.page.waitForResponse(response => {
       const url = new URL(response.url());
       return (
@@ -155,7 +187,7 @@ export class HomePage {
     const response = await responsePromise;
     expect(response.ok()).toBeTruthy();
 
-    // Wait until the grid shows either results or the "no products" message
+    // De zoekopdracht kan producten opleveren of juist de melding dat er niets is gevonden.
     await expect(
       this.productNames.first().or(this.noResultsMessage)
     ).toBeVisible();
@@ -176,15 +208,18 @@ export class HomePage {
     let currentPage = 1;
 
     while (true) {
+      // Voeg eerst alle namen van de huidige pagina toe aan de totale lijst.
       const productNamesOnPage = await this.productNames.allTextContents();
       for (const productName of productNamesOnPage) {
         allProducts.push(productName.trim());
       }
 
+      // Een uitgeschakelde knop betekent dat er geen volgende pagina meer is.
       if (await this.nextButtonDisabled.count()) {
         break;
       }
 
+      // Wacht op het laden van de volgende pagina voordat we de nieuwe namen uitlezen.
       const responsePromise = this.page.waitForResponse(response => {
         const url = new URL(response.url());
         return (
@@ -212,6 +247,7 @@ export class HomePage {
     let currentPage = 1;
 
     while (true) {
+      // Verzamel de prijzen van deze pagina voordat we eventueel verder bladeren.
       const pricesOnPage = await this.productPrices.allTextContents();
       for (const price of pricesOnPage) {
         allPrices.push(price.trim());
@@ -225,6 +261,7 @@ export class HomePage {
       }
 
       const nextPage = currentPage + 1;
+      // De productaanvraag is het signaal dat de volgende pagina wordt geladen.
       const responsePromise = this.page.waitForResponse(response => {
         const url = new URL(response.url());
         return (
@@ -253,6 +290,7 @@ export class HomePage {
     let currentPage = 1;
 
     while (true) {
+      // Bewaar de zichtbare CO2-scores van de huidige pagina.
       const ratingsOnPage = await this.co2Ratings.allTextContents();
       for (const rating of ratingsOnPage) {
         allRatings.push(rating.trim());
@@ -263,6 +301,7 @@ export class HomePage {
       }
 
       const nextPage = currentPage + 1;
+      // Wacht tot de nieuwe productgegevens zijn opgehaald voordat we doorgaan.
       const responsePromise = this.page.waitForResponse(response => {
         const url = new URL(response.url());
         return (
@@ -292,6 +331,7 @@ export class HomePage {
     await this.priceSliderMax.focus();
     const maxNow = Number(await this.priceSliderMax.getAttribute('aria-valuenow'));
 
+    // Als de waarden gelijk zijn, verandert de website niets en komt er geen nieuwe aanvraag.
     const rangeChanged = minNow !== minValue || maxNow !== maxValue;
     let responsePromise: Promise<PlaywrightResponse> | undefined;
 
@@ -319,6 +359,7 @@ export class HomePage {
       });
     }
 
+    // Bepaal de positie van de gewenste prijs op basis van de breedte van de slider.
     const moveSlider = async (slider: Locator, value: number) => {
       const pointerBounds = await slider.boundingBox();
       const trackBounds = await slider.locator('..').boundingBox();
@@ -350,6 +391,7 @@ export class HomePage {
       await this.page.mouse.move(targetX, centerY);
       await this.page.mouse.up();
 
+      // Als slepen niet precies de gewenste waarde opleverde, stel die met het toetsenbord bij.
       const currentValue = Number(await slider.getAttribute('aria-valuenow'));
       if (currentValue !== value) {
         await slider.focus();
@@ -362,6 +404,7 @@ export class HomePage {
       }
     };
 
+    // Verplaats eerst de bovenkant als de nieuwe minimumprijs daar anders voorbij zou gaan.
     if (minValue > maxNow) {
       if (maxNow !== maxValue) {
         await moveSlider(this.priceSliderMax, maxValue);
@@ -383,6 +426,8 @@ export class HomePage {
       expect(response.ok()).toBeTruthy();
     }
 
+    // De API kan al klaar zijn terwijl de productkaarten nog worden bijgewerkt.
+    // Controleer daarom herhaaldelijk of alle zichtbare prijzen binnen het gekozen bereik vallen.
     await expect.poll(async () => {
       const displayedPrices = await this.productPrices.allTextContents();
       const pricesAsNumbers: number[] = [];
@@ -409,6 +454,7 @@ export class HomePage {
     const maxNow = Number(await this.priceSliderMax.getAttribute('aria-valuenow'));
     const rangeChanged = minNow !== minValue || maxNow !== maxValue;
 
+    // Alleen wachten op een API-reactie als de ingestelde waarden echt gaan veranderen.
     let responsePromise: Promise<PlaywrightResponse> | undefined;
 
     if (rangeChanged) {
@@ -435,6 +481,7 @@ export class HomePage {
       });
     }
 
+    // Verplaats het handvat met een muissleep naar de positie van de gewenste prijs.
     const dragTo = async (slider: Locator, value: number) => {
       await slider.scrollIntoViewIfNeeded();
       const handle = await slider.boundingBox();
@@ -463,6 +510,7 @@ export class HomePage {
       await this.page.mouse.move(targetX, centerY, { steps: 10 });
       await this.page.mouse.up();
 
+      // Corrigeer met pijltjestoetsen als de muisactie niet exact op de waarde uitkomt.
       const currentValue = Number(await slider.getAttribute('aria-valuenow'));
       if (currentValue !== value) {
         await slider.focus();
@@ -475,6 +523,7 @@ export class HomePage {
       }
     };
 
+    // Houd de volgorde van verplaatsen veilig als het minimum over de huidige maximumwaarde gaat.
     if (minValue > maxNow) {
       if (maxNow !== maxValue) {
         await dragTo(this.priceSliderMax, maxValue);
@@ -496,6 +545,7 @@ export class HomePage {
       expect(response.ok()).toBeTruthy();
     }
 
+    // Controleer de zichtbare resultaten pas nadat ze op het nieuwe bereik zijn bijgewerkt.
     await expect.poll(async () => {
       const displayedPrices = await this.productPrices.allTextContents();
       const pricesAsNumbers: number[] = [];
@@ -525,6 +575,7 @@ export class HomePage {
     let responsePromise: Promise<PlaywrightResponse> | undefined;
 
     if (rangeChanged) {
+      // De aanvraag bevat het bereik als tekst, bijvoorbeeld "price,10,50".
       responsePromise = this.page.waitForResponse(response => {
         const url = new URL(response.url());
         if (
@@ -548,8 +599,10 @@ export class HomePage {
       });
     }
 
+    // Pas beide sliderwaarden met pijltjestoetsen aan; dit test ook bediening zonder muis.
     await this.priceSliderMin.focus();
 
+    // Verhoog eerst de maximumwaarde als het minimum anders niet langs die waarde kan.
     if (minValue > maxNow) {
       await this.priceSliderMax.focus();
       if (maxNow !== maxValue) {
@@ -607,6 +660,7 @@ export class HomePage {
       expect(response.ok()).toBeTruthy();
     }
 
+    // Wacht tot de filterresultaten zichtbaar overeenkomen met het gekozen bereik.
     await expect.poll(async () => {
       const displayedPrices = await this.productPrices.allTextContents();
       const pricesAsNumbers: number[] = [];
@@ -636,6 +690,7 @@ export class HomePage {
   ) {
     await expect(products.first()).toBeVisible();
 
+    // Wacht op de productaanvraag die volgt op het kiezen van een sorteervolgorde.
     const responsePromise = page.waitForResponse(response => {
       const url = new URL(response.url());
       if (url.hostname !== 'api.practicesoftwaretesting.com') {
@@ -654,6 +709,7 @@ export class HomePage {
     const response = await responsePromise;
     expect(response.ok()).toBeTruthy();
 
+    // Vergelijk opeenvolgende waarden; bij oplopende sortering mag geen waarde kleiner zijn dan de vorige.
     await expect.poll(async () => {
       const displayedValues = await products.allTextContents();
       const values: string[] = [];
@@ -686,6 +742,7 @@ export class HomePage {
     categorySlug: string,
     categoryLink: Locator
   ) {
+    // De categorie-lijst geeft de IDs en ouder-kindrelaties die nodig zijn voor de controle.
     const categoriesResponse = await request.get(
       'https://api.practicesoftwaretesting.com/categories'
     );
@@ -695,6 +752,7 @@ export class HomePage {
     await this.navigateTo();
     await this.navCategories.click();
 
+    // Herken de productenaanvraag aan de categorie-slug waarop de pagina filtert.
     const productsResponsePromise = this.page.waitForResponse(response => {
       const url = new URL(response.url());
       if (
@@ -723,6 +781,7 @@ export class HomePage {
 
     const products = ((await productsResponse.json()) as ProductsResponse).data;
     if (products.length === 0) {
+      // Een lege API-lijst hoort ook een lege productweergave en een melding op te leveren.
       await expect(this.productCards).toHaveCount(0);
       await expect(this.noResultsMessage).toBeVisible();
     } else {
@@ -738,6 +797,7 @@ export class HomePage {
         throw new Error(`${categoryName} category was not returned by the API`);
       }
 
+      // De bovenliggende categorie kan producten uit meerdere onderliggende categorieën bevatten.
       const subcategoryIds: string[] = [];
       for (const item of categories) {
         if (item.parent_id === category.id) {
@@ -769,6 +829,7 @@ export class HomePage {
   }
 
   async checkCategoryCheckboxes(request: APIRequestContext) {
+    // Haal de categoriegegevens op om checkbox-IDs aan namen en subcategorieën te koppelen.
     const categoriesResponse = await request.get(
       'https://api.practicesoftwaretesting.com/categories'
     );
@@ -777,18 +838,18 @@ export class HomePage {
 
     await this.navigateTo();
     await expect(this.categoryCheckboxes.first()).toBeVisible();
-    const categoryIds = await this.categoryCheckboxes.evaluateAll(checkboxes => {
-      const ids: Array<string | null> = [];
+    const numberOfCheckboxes = await this.categoryCheckboxes.count();
+    expect(numberOfCheckboxes).toBeGreaterThan(0);
 
-      for (const checkbox of checkboxes) {
-        ids.push(checkbox.getAttribute('value'));
-      }
-
-      return ids;
-    });
-    expect(categoryIds.length).toBeGreaterThan(0);
+    const categoryIds: Array<string | null> = [];
+    for (let index = 0; index < numberOfCheckboxes; index++) {
+      const checkbox = this.categoryCheckboxes.nth(index);
+      const categoryId = await checkbox.getAttribute('value');
+      categoryIds.push(categoryId);
+    }
 
     for (const categoryId of categoryIds) {
+      // Een ontbrekende ID maakt het onmogelijk om de bijbehorende API-filter te controleren.
       if (!categoryId) {
         throw new Error('A category checkbox has no category ID');
       }
@@ -810,6 +871,7 @@ export class HomePage {
       const categoryCheckbox = this.categoryCheckboxes.and(categoryValueLocator);
       await expect(categoryCheckbox).toBeVisible();
 
+      // Wacht op precies de aanvraag met deze categorie-ID, niet op een andere productaanvraag.
       const responsePromise = this.page.waitForResponse(response => {
         const url = new URL(response.url());
         if (
@@ -847,6 +909,7 @@ export class HomePage {
         await expect(this.productCards).toHaveCount(0);
         await expect(this.noResultsMessage).toBeVisible();
       } else {
+        // Een geselecteerde hoofdcategorie mag ook producten uit de subcategorieën tonen.
         const allowedCategoryIds = [categoryId];
         for (const item of categories) {
           if (item.parent_id === categoryId) {
@@ -854,21 +917,15 @@ export class HomePage {
           }
         }
 
-        let allProductsBelongToAllowedCategory = true;
         for (const product of products) {
           const productBelongsToAllowedCategory = allowedCategoryIds.includes(
             product.category.id
           );
-          if (!productBelongsToAllowedCategory) {
-            allProductsBelongToAllowedCategory = false;
-            break;
-          }
+          expect(
+            productBelongsToAllowedCategory,
+            `Products for ${category.name} must belong to that category`
+          ).toBeTruthy();
         }
-
-        expect(
-          allProductsBelongToAllowedCategory,
-          `Products for ${category.name} must belong to that category`
-        ).toBeTruthy();
 
         const expectedProductNames: string[] = [];
         for (const product of products) {
@@ -882,192 +939,202 @@ export class HomePage {
   }
 
   async checkBrandProductsOnAllPages(brandName: string) {
-  await this.navigateTo();
+    await this.navigateTo();
 
-  const brandCheckbox = this.page.getByLabel(brandName, { exact: true });
-  const brandId = await brandCheckbox.getAttribute('value');
+    // De checkboxwaarde is de ID die de API in het merkfilter verwacht.
+    const brandCheckbox = this.page.getByLabel(brandName, { exact: true });
+    const brandId = await brandCheckbox.getAttribute('value');
 
-  if (!brandId) {
-    throw new Error(`${brandName} checkbox has no brand ID`);
-  }
-
-  // Herken het productverzoek met het geselecteerde merkfilter.
-  const isBrandResponse = (response: PlaywrightResponse) => {
-    const url = new URL(response.url());
-
-    if (
-      url.hostname !== 'api.practicesoftwaretesting.com' ||
-      url.pathname !== '/products'
-    ) {
-      return false;
+    if (!brandId) {
+      throw new Error(`${brandName} checkbox has no brand ID`);
     }
 
-    const requestBody: unknown = response.request().postDataJSON();
+    // Herken het productverzoek met het geselecteerde merkfilter.
+    const isBrandResponse = (response: PlaywrightResponse) => {
+      const url = new URL(response.url());
 
-    if (typeof requestBody !== 'object' || requestBody === null) {
-      return false;
-    }
+      if (
+        url.hostname !== 'api.practicesoftwaretesting.com' ||
+        url.pathname !== '/products'
+      ) {
+        return false;
+      }
 
-    if (!('by_brand' in requestBody)) {
-      return false;
-    }
+      const requestBody: unknown = response.request().postDataJSON();
 
-    return requestBody.by_brand === brandId;
-  };
+      if (typeof requestBody !== 'object' || requestBody === null) {
+        return false;
+      }
 
-  // Begin met wachten voordat de checkbox wordt aangevinkt.
-  const firstResponsePromise = this.page.waitForResponse(isBrandResponse);
+      if (!('by_brand' in requestBody)) {
+        return false;
+      }
 
-  await brandCheckbox.check();
-  await expect(brandCheckbox).toBeChecked();
+      return requestBody.by_brand === brandId;
+    };
 
-  let response = await firstResponsePromise;
-  expect(response.ok()).toBeTruthy();
+    // Begin met wachten voordat de checkbox wordt aangevinkt.
+    const firstResponsePromise = this.page.waitForResponse(isBrandResponse);
 
-  let productsResponse = (await response.json()) as ProductsResponse;
-
-  const lastPage = productsResponse.last_page;
-  expect(lastPage).toBeGreaterThan(0);
-
-  for (let currentPage = 1; currentPage <= lastPage; currentPage++) {
-    // Controleer of het API-antwoord bij de verwachte pagina hoort.
-    expect(productsResponse.current_page).toBe(currentPage);
-
+    await brandCheckbox.check();
     await expect(brandCheckbox).toBeChecked();
 
-    if (lastPage > 1) {
-      await expect(this.activePage).toHaveAttribute(
-        'aria-label',
-        `Page-${currentPage}`
-      );
-    }
+    let response = await firstResponsePromise;
+    expect(response.ok()).toBeTruthy();
 
-    const products = productsResponse.data;
-    expect(products.length).toBeGreaterThan(0);
+    let productsResponse = (await response.json()) as ProductsResponse;
 
-    const expectedNames: string[] = [];
+    const lastPage = productsResponse.last_page;
+    expect(lastPage).toBeGreaterThan(0);
 
-    for (const product of products) {
-      expect(product.brand.id).toBe(brandId);
-      expectedNames.push(product.name);
-    }
+    for (let currentPage = 1; currentPage <= lastPage; currentPage++) {
+      // Controleer of het API-antwoord bij de verwachte pagina hoort.
+      expect(productsResponse.current_page).toBe(currentPage);
 
-    // Wacht totdat de productnamen van deze pagina zichtbaar zijn.
-    await expect(this.productNames).toHaveText(expectedNames);
+      await expect(brandCheckbox).toBeChecked();
 
-    console.log(`Checked ${brandName} products on page ${currentPage}`);
+      if (lastPage > 1) {
+        await expect(this.activePage).toHaveAttribute(
+          'aria-label',
+          `Page-${currentPage}`
+        );
+      }
 
-    // Haal alleen een volgende pagina op als die er is.
-    if (currentPage < lastPage) {
-      const nextResponsePromise = this.page.waitForResponse(isBrandResponse);
+      const products = productsResponse.data;
+      expect(products.length).toBeGreaterThan(0);
 
-      await this.nextButton.click();
+      // Controleer tegelijk de API-data en de namen die de pagina voor deze pagina toont.
+      const expectedNames: string[] = [];
 
-      response = await nextResponsePromise;
-      expect(response.ok()).toBeTruthy();
+      for (const product of products) {
+        expect(product.brand.id).toBe(brandId);
+        expectedNames.push(product.name);
+      }
 
-      productsResponse = (await response.json()) as ProductsResponse;
+      // Wacht totdat de productnamen van deze pagina zichtbaar zijn.
+      await expect(this.productNames).toHaveText(expectedNames);
+
+      console.log(`Checked ${brandName} products on page ${currentPage}`);
+
+      // Haal alleen een volgende pagina op als die er is.
+      if (currentPage < lastPage) {
+        const nextResponsePromise = this.page.waitForResponse(isBrandResponse);
+
+        await this.nextButton.click();
+
+        response = await nextResponsePromise;
+        expect(response.ok()).toBeTruthy();
+
+        productsResponse = (await response.json()) as ProductsResponse;
+      }
     }
   }
-}
 
   async checkEcoFriendlyProductsOnAllPages() {
-  await this.navigateTo();
+    await this.navigateTo();
 
-  const isEcoFriendlyResponse = (response: PlaywrightResponse) => {
-    const url = new URL(response.url());
+    // Herken alleen productaanvragen waarbij het milieuvriendelijke filter actief is.
+    const isEcoFriendlyResponse = (response: PlaywrightResponse) => {
+      const url = new URL(response.url());
 
-    if (
-      url.hostname !== 'api.practicesoftwaretesting.com' ||
-      url.pathname !== '/products'
-    ) {
-      return false;
-    }
+      if (
+        url.hostname !== 'api.practicesoftwaretesting.com' ||
+        url.pathname !== '/products'
+      ) {
+        return false;
+      }
 
-    const requestBody: unknown = response.request().postDataJSON();
+      const requestBody: unknown = response.request().postDataJSON();
 
-    if (typeof requestBody !== 'object' || requestBody === null) {
-      return false;
-    }
+      if (typeof requestBody !== 'object' || requestBody === null) {
+        return false;
+      }
 
-    if (!('eco_friendly' in requestBody)) {
-      return false;
-    }
+      if (!('eco_friendly' in requestBody)) {
+        return false;
+      }
 
-    return requestBody.eco_friendly === 'true';
-  };
+      return requestBody.eco_friendly === 'true';
+    };
 
-  const firstResponsePromise = this.page.waitForResponse(isEcoFriendlyResponse);
+    const firstResponsePromise = this.page.waitForResponse(isEcoFriendlyResponse);
 
-  await this.showOnlyEcoFriendly.check();
-  await expect(this.showOnlyEcoFriendly).toBeChecked();
-
-  let response = await firstResponsePromise;
-  expect(response.ok()).toBeTruthy();
-
-  let productsResponse = (await response.json()) as ProductsResponse;
-  const lastPage = productsResponse.last_page;
-  expect(lastPage).toBeGreaterThan(0);
-
-  for (let currentPage = 1; currentPage <= lastPage; currentPage++) {
-    expect(productsResponse.current_page).toBe(currentPage);
+    await this.showOnlyEcoFriendly.check();
     await expect(this.showOnlyEcoFriendly).toBeChecked();
 
-    // Na het filteren geeft de webshop pagina 1 niet direct als actief aan.
-    if (currentPage > 1) {
-      await expect(this.activePage).toHaveAttribute(
-        'aria-label',
-        `Page-${currentPage}`
-      );
-    }
+    let response = await firstResponsePromise;
+    expect(response.ok()).toBeTruthy();
 
-    const products = productsResponse.data;
-    expect(products.length).toBeGreaterThan(0);
+    let productsResponse = (await response.json()) as ProductsResponse;
+    const lastPage = productsResponse.last_page;
+    expect(lastPage).toBeGreaterThan(0);
 
-    const expectedNames: string[] = [];
+    for (let currentPage = 1; currentPage <= lastPage; currentPage++) {
+      expect(productsResponse.current_page).toBe(currentPage);
+      await expect(this.showOnlyEcoFriendly).toBeChecked();
 
-    for (const product of products) {
-      expect(product.is_eco_friendly).toBe(true);
-      expectedNames.push(product.name);
-    }
-
-    await expect(this.productNames).toHaveText(expectedNames);
-    console.log(`Checked eco-friendly products on page ${currentPage}`);
-
-    if (currentPage < lastPage) {
-      const nextResponsePromise = this.page.waitForResponse(isEcoFriendlyResponse);
-      const nextPageButton = this.page.getByRole('button', {
-        name: `Page-${currentPage + 1}`,
-        exact: true,
-      });
-
-      await nextPageButton.click();
-
-      response = await nextResponsePromise;
-      expect(response.ok()).toBeTruthy();
-
-      productsResponse = (await response.json()) as ProductsResponse;
+      // Na het filteren geeft de webshop pagina 1 niet direct als actief aan.
+      if (currentPage > 1) {
+        await expect(this.activePage).toHaveAttribute(
+          'aria-label',
+          `Page-${currentPage}`
+        );
       }
+
+      const products = productsResponse.data;
+      expect(products.length).toBeGreaterThan(0);
+
+      // De API-data bevestigt dat elk resultaat milieuvriendelijk is; de UI moet dezelfde namen tonen.
+      const expectedNames: string[] = [];
+
+      for (const product of products) {
+        expect(product.is_eco_friendly).toBe(true);
+        expectedNames.push(product.name);
+      }
+
+      await expect(this.productNames).toHaveText(expectedNames);
+      console.log(`Checked eco-friendly products on page ${currentPage}`);
+
+      if (currentPage < lastPage) {
+        const nextResponsePromise = this.page.waitForResponse(isEcoFriendlyResponse);
+        const nextPageButton = this.page.getByRole('button', {
+          name: `Page-${currentPage + 1}`,
+          exact: true,
+        });
+
+        await nextPageButton.click();
+
+        response = await nextResponsePromise;
+        expect(response.ok()).toBeTruthy();
+
+        productsResponse = (await response.json()) as ProductsResponse;
+      }
+    }
   }
 }
-}
 
+// Beschrijft alleen de velden die deze tests uit het product-API-antwoord gebruiken.
 export interface ProductsResponse {
   current_page: number;
   last_page: number;
-  data: Array<{
-    name: string;
-    price: number;
-    co2_rating: string;
-    category: { id: string; name: string; slug: string };
-    brand: {
-      id: string;
-      name: string;
-    };
-    is_eco_friendly: boolean;
-  }>;
+  data: ShopProduct[];
 }
 
+export interface ShopProduct {
+  id: string;
+  name: string;
+  price: number;
+  in_stock: boolean;
+  co2_rating: string;
+  category: { id: string; name: string; slug: string };
+  brand: {
+    id: string;
+    name: string;
+  };
+  is_eco_friendly: boolean;
+}
+
+// Categorieën hebben een ouder-ID; null betekent dat de categorie geen bovenliggende categorie heeft.
 export interface CategoryResponse {
   id: string;
   name: string;
@@ -1075,6 +1142,7 @@ export interface CategoryResponse {
 }
 
 export function getRandomPriceRange() {
+  // Kies twee verschillende gehele prijzen en zet ze daarna in oplopende volgorde.
   const minimumPossiblePrice = 0;
   const maximumPossiblePrice = 200;
   const numberOfPossiblePrices = maximumPossiblePrice - minimumPossiblePrice + 1;

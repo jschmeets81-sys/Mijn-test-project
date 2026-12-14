@@ -1,37 +1,35 @@
-# Online Toolshop tests
+# Playwright Test Automation Portfolio
 
-## Ingelogde tests met MailSlurp
+This repository is a personal portfolio project that demonstrates my skills in software testing and test automation. It contains automated tests for the demo webshop [Practice Software Testing](https://practicesoftwaretesting.com) and its [products API](https://api.practicesoftwaretesting.com/products).
 
-Als je voor de accounttests nog geen opgeslagen account hebt, stel dan in PowerShell je MailSlurp API-sleutel in voor de huidige terminal:
+## What this project demonstrates
 
-```powershell
-$env:MAILSLURP_API_KEY = "jouw-api-sleutel"
-```
+- **UI testing:** product search, categories, contact form, login validation, sorting, price filtering, and shopping cart flows, including error scenarios.
+- **API testing:** product response validation and checks that sorting by name, price, and CO₂ rating works in both directions across one or multiple pages.
+- **Authenticated user journeys:** account and profile pages, favorites, and checkout as both a signed-in and signed-out user.
+- **Maintainable test structure:** Page Object Model, reusable Playwright fixtures, and shared helpers for price formatting and comparison.
+- **Reliable test setup:** a separate authentication setup reuses a valid browser session or registers and signs in a test account when needed.
 
-Voer daarna alle tests uit:
+## Tools
 
-```powershell
+- TypeScript
+- Playwright Test
+- Chromium
+
+## Run the tests
+
+Install dependencies and the Chromium browser, then run the test suite:
+
+```bash
+npm install
+npx playwright install chromium
 npm test
 ```
 
-Alleen voor de accounttests voert Playwright eerst `auth.setup.ts` uit. Bestaat `.auth/credentials.json` nog niet, dan maakt de setup een nieuw MailSlurp-adres aan, registreert een account en bewaart de inloggegevens in dat bestand. Daarna logt de setup in en bewaart de ingelogde browserstatus in `.auth/user.json`. Iedere accounttest start in een eigen browsercontext met die ingelogde status. De overige UI- en API-tests draaien zonder inlogsetup en zonder ingelogde status.
+The authentication setup uses MailSlurp when it needs to create a test account, so a `MAILSLURP_API_KEY` environment variable is needed for a new account. Generated credentials and browser session data are stored locally in `.auth/` and are excluded from Git.
 
-Voer alleen de tests zonder inloggen uit met:
+To run the UI and API tests that do not require an authenticated account:
 
-```powershell
+```bash
 npx playwright test --project=chromium
 ```
-
-Voer alleen de accounttests en hun inlogsetup uit met:
-
-```powershell
-npx playwright test --project=chromium-authenticated
-```
-
-Bij de volgende runs wordt hetzelfde account hergebruikt: er wordt alleen opnieuw ingelogd en er wordt geen nieuwe MailSlurp-inbox aangemaakt. Wil je een nieuw account? Verwijder dan `.auth/credentials.json`. Doe dat ook als het account op de webshop is verdwenen en inloggen niet meer lukt.
-
-Omdat het account wordt hergebruikt, moeten tests die gegevens wijzigen (zoals favorieten) zelf opruimen of met een schone staat beginnen.
-
-De bestanden in `.auth/` staan in een genegeerd bestand en worden niet ingecheckt. De MailSlurp-mailbox blijft beschikbaar in MailSlurp; het aanmaken telt mee voor je MailSlurp-limiet.
-
-Bewaar je API-sleutel niet in de code en deel hem niet.
